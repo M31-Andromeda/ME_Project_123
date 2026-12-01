@@ -8,35 +8,15 @@ for (p in paquetes) {
   }
 }
 
-df <- read.csv("data/raw/student_daily_attendance.csv")
-
-df.01M539 <- df[df$School.DBN == "01M539", ]
-
-# ANÁLISIS DE ESTACIONARIEDAD
-
-# Calculamos el porcentaje de asistencia como variable a predecir
-df.01M539$PercentageOfAttendance = df.01M539$Present / df.01M539$Enrolled
-attendance <- ts(df.01M539$PercentageOfAttendance, start=1, end=178, frequency=5)
-plot(attendance)
+# *** Ejecuta preprocessing_temporal_series.R primero para tener df_ts_final
+#     en el Global Environment ***
+violations <- ts(df_ts_final$cases, start=1, end=105, frequency=2)
 
 # Dibujamos los componentes de la serie
-plot(decompose(attendance)) 
-
-# Dibujamos un boxplot en periodos de 10 muestras para comprobar si la variancia es constante
-periodos <- ceiling(seq_along(df.01M539$PercentageOfAttendance) / 10)
-boxplot(df.01M539$PercentageOfAttendance ~ periodos,
-        xlab = "Periodo (10 muestras)", ylab = "PercentageOfAttendance",
-        main = "PercentageOfAttendance en periodos de 10 muestras")
-
-# En los componentes se ve que la escala de la estacionalidad es muy pequeña
-
-##-- ACF y PACF de la serie temporal
-par(mfrow=c(1,2))
-acf(attendance, ylim=c(-1,1), lagmax = 40)
-pacf(attendance, ylim=c(-1,1), lagmax = 40)
+plot(decompose(violations)) 
 
 ##-- Ajustamos SARIMA
-sarima <- arima(attendance,
+sarima <- arima(violations,
                          order    = c(1,1,0), 
                          seasonal = list(order = c(1,1,0), 
                                          period = 89), include.mean = FALSE)
