@@ -58,8 +58,14 @@ if (exportar_pdf) {
 
 ##  Dibujamos los componentes de la serie
 plot(decompose(visitors))
+if (exportar_pdf) dev.off()
 
 ##  Dibujamos varianza vs media y un boxplot en periodos de 90 muestras (~1 trimestre)
+if (exportar_pdf) {
+  pdf("output/TS_02b_Homocedasticidad_Diaria.pdf", width = 11, height = 7)
+  aplicar_estilo_base()
+}
+
 periodos <- ceiling(seq_along(df$Unique.Visits) / 90)
 
 medias <- tapply(df$Unique.Visits, periodos, mean)
@@ -72,8 +78,13 @@ plot(medias, varianzas,
 boxplot(df$Unique.Visits ~ periodos,
         xlab = "Periodo (90 días)", ylab = "Unique Visits",
         main = "Unique Visits en periodos de 90 días")
+if (exportar_pdf) dev.off()
 
 ##  ACF y PACF para comprobar la estacionariedad de la serie temporal
+if (exportar_pdf) {
+  pdf("output/TS_02c_ACF_PACF_Diaria.pdf", width = 11, height = 7)
+  aplicar_estilo_base()
+}
 par(mfrow = c(1, 2))
 acf(visitors, ylim = c(-1, 1), lag.max = 40)
 pacf(visitors, ylim = c(-1, 1), lag.max = 40)
@@ -276,6 +287,12 @@ if (exportar_pdf) {
 }
 
 plot(decompose(visitors_52))
+if (exportar_pdf) dev.off()
+
+if (exportar_pdf) {
+  pdf("output/TS_06b_Homocedasticidad_Semanal.pdf", width = 11, height = 7)
+  aplicar_estilo_base()
+}
 
 periodos_52 <- ceiling(seq_along(df_weekly$Unique.Visits) / 26)
 medias_52    <- tapply(df_weekly$Unique.Visits, periodos_52, mean)
@@ -288,7 +305,12 @@ plot(medias_52, varianzas_52,
 boxplot(df_weekly$Unique.Visits ~ periodos_52,
         xlab = "Periodo (26 semanas)", ylab = "Unique Visits (media diaria)",
         main = "Unique Visits semanales en periodos de 26 semanas")
+if (exportar_pdf) dev.off()
 
+if (exportar_pdf) {
+  pdf("output/TS_06c_ACF_PACF_Semanal.pdf", width = 11, height = 7)
+  aplicar_estilo_base()
+}
 par(mfrow = c(1, 2))
 acf(visitors_52, ylim = c(-1, 1), lag.max = 60, main = "ACF semanal")
 pacf(visitors_52, ylim = c(-1, 1), lag.max = 60, main = "PACF semanal")
@@ -462,15 +484,51 @@ legend("topleft",
        legend = c("Real (df_val_52)", "Predicción", "IC 95%"),
        col = c("black", "red", "blue"),
        lty = c(1, 1, 2), bty = "n", cex = 1.3)
-if (exportar_pdf) dev.off()
 
-##  Comparación a granularidad diaria: SARIMA[7] vs SARIMA[52]
+##  Validación diaria de SARIMA[52] sobre df_val
 pred_52_df <- data.frame(
   week     = df_val_52$week,
   Pred_52  = as.numeric(pr_52),
   LI_95_52 = as.numeric(li_52),
   LS_95_52 = as.numeric(ls_52)
 )
+
+val_52_diario <- merge(
+  transform(df_val, week = as.Date(cut(Date, breaks = "week", start.on.monday = FALSE))),
+  pred_52_df,
+  by = "week"
+)
+val_52_diario <- val_52_diario[order(val_52_diario$Date), ]
+
+val_52_diario_ts <- ts(val_52_diario$Unique.Visits, frequency = 7)
+li_52_diario_ts  <- ts(val_52_diario$LI_95_52, frequency = 7)
+pr_52_diario_ts  <- ts(val_52_diario$Pred_52, frequency = 7)
+ls_52_diario_ts  <- ts(val_52_diario$LS_95_52, frequency = 7)
+
+ts.plot(val_52_diario_ts,
+        li_52_diario_ts, ls_52_diario_ts, pr_52_diario_ts,
+        lty  = c(1, 2, 2, 1),
+        col  = c("black", "blue", "blue", "red"),
+        main = "Validación diaria: Real (df_val) vs Predicción [52]",
+        ylab = "Unique Visits")
+legend("topleft",
+       legend = c("Real (df_val)", "Predicción [52]", "IC 95%"),
+       col = c("black", "red", "blue"),
+       lty = c(1, 1, 2), bty = "n", cex = 1.3)
+if (exportar_pdf) dev.off()
+
+err_52_diario   <- val_52_diario$Unique.Visits - val_52_diario$Pred_52
+mae_52_diario   <- mean(abs(err_52_diario))
+rmse_52_diario  <- sqrt(mean(err_52_diario^2))
+mape_52_diario  <- mean(abs(err_52_diario) / val_52_diario$Unique.Visits) * 100
+cov95_52_diario <- mean(val_52_diario$Unique.Visits >= val_52_diario$LI_95_52 &
+                        val_52_diario$Unique.Visits <= val_52_diario$LS_95_52) * 100
+
+cat("\n--- Métricas de validación diaria SARIMA[52] (sobre df_val) ---\n")
+cat(sprintf("MAE:  %.2f\nRMSE: %.2f\nMAPE: %.2f%%\nCobertura IC 95%%: %.2f%%\n",
+            mae_52_diario, rmse_52_diario, mape_52_diario, cov95_52_diario))
+
+##  Comparación a granularidad diaria: SARIMA[7] vs SARIMA[52]
 
 comparacion_diaria <- merge(
   transform(comparacion, week = as.Date(cut(Date, breaks = "week", start.on.monday = FALSE))),
