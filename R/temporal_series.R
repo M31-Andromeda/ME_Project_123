@@ -324,8 +324,11 @@ n_val_52    <- nrow(df_val_52)
 
 train_52 <- ts(df_train_52$Unique.Visits, start = 1, frequency = 52)
 
-##  Transformación Box-Cox sobre train_52
-lambda_52  <- BoxCox.lambda(train_52)
+##  Transformación Box-Cox sobre train_52 (lambda = 0 -> logaritmo)
+##  Con frequency = 52, BoxCox.lambda() (Guerrero) solo dispone de 4 bloques anuales
+##  completos y sobrestima lambda (~1.345), empeorando la heterocedasticidad;
+##  por ello fijamos lambda_52 = 0 (transformación logarítmica).
+lambda_52  <- 0
 bctrain_52 <- BoxCox(train_52, lambda_52)
 
 if (exportar_pdf) {
@@ -338,7 +341,7 @@ medias_52_bc    <- tapply(bctrain_52, periodos_52_tr, mean)
 varianzas_52_bc <- tapply(bctrain_52, periodos_52_tr, var)
 plot(medias_52_bc, varianzas_52_bc,
      xlab = "Media", ylab = "Varianza",
-     main = "Varianza vs Media semanal (Box-Cox)",
+     main = "Varianza vs Media semanal (Box-Cox, lambda = 0 / log)",
      pch = 19)
 
 par(mfrow = c(1, 2))
@@ -409,37 +412,6 @@ for (lag_lb in c(12, 20, 52)) {
 
 checkresiduals(sarima_52)
 if (exportar_pdf) dev.off()
-
-##  Comprobación: modelo SARIMA[52] restringido sin ma1 (fixed = c(0, NA, NA))
-##  ma1 tenía p > 0.05; probamos fijarlo a 0 manteniendo ma2 y sma1.
-##  Aunque mejora BIC y todos los parámetros son significativos, empeora AIC
-##  y falla Ljung-Box en lag 20 (p < 0.05), por lo que mantenemos el modelo completo.
-sarima_52_fixed <- arima(
-  bctrain_52,
-  order    = c(0, 1, 2),
-  seasonal = list(order = c(0, 1, 1), period = 52),
-  fixed    = c(0, NA, NA)
-)
-print(sarima_52_fixed)
-cat("AIC completo:", AIC(sarima_52), "| AIC restringido:", AIC(sarima_52_fixed), "\n")
-cat("BIC completo:", bic_sarima_52, "| BIC restringido:", BIC(sarima_52_fixed), "\n")
-
-se_52_fixed      <- sqrt(diag(vcov(sarima_52_fixed)))
-coef_52_fixed    <- coef(sarima_52_fixed)[names(se_52_fixed)]
-t_ratio_52_fixed <- coef_52_fixed / se_52_fixed
-p_valor_52_fixed <- 2 * (1 - pnorm(abs(t_ratio_52_fixed)))
-print(data.frame(
-  coef = round(coef_52_fixed, 4),
-  se = round(se_52_fixed, 4),
-  t_ratio = round(t_ratio_52_fixed, 4),
-  p_valor = signif(p_valor_52_fixed, 4),
-  significativo = abs(t_ratio_52_fixed) > 1.96
-))
-
-res_52_fixed <- residuals(sarima_52_fixed)
-for (lag_lb in c(12, 20, 52)) {
-  print(Box.test(res_52_fixed, lag = lag_lb, type = "Ljung-Box", fitdf = length(se_52_fixed)))
-}
 
 ##  Predicción semanal a 1 año (n_val_52 semanas)
 pred_52  <- predict(sarima_52, n.ahead = n_val_52)
