@@ -695,3 +695,4 @@ trazabilidad <- data.frame(
 
 write.csv(tabla_validacion_interna, "output/comparativa_modelos_validacion.csv", row.names = FALSE)
 write.csv(trazabilidad, "output/trazabilidad_modelo.csv", row.names = FALSE)
+#
